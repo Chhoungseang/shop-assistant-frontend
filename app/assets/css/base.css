@@ -1,0 +1,30 @@
+/* base.css */
+:root {
+  /* Primary brand colors (Persian Blue) */
+  --color-primary: #0B5FB0; /* strong, brand identity */
+  --color-primary-light: #2BA3EC; /* Picton Blue for lighter backgrounds */
+
+  /* Secondary colors (College Blue + Middle Blue) */
+  --color-secondary: #0F214D; /* deep, contrast background */
+  --color-secondary-light: #AAF1FF; /* soft, fresh tone */
+
+  /* Text colors */
+  --color-text-dark: #0F214D; /* very dark blue for readability */
+  --color-text-light: #FFFFFF; /* white for text on dark bg */
+
+  /* Accent colors */
+  --color-accent: #EFEDCE; /* Yellow Banana for highlights */
+  --color-accent-light: #EBFCFF; /* Morning Blue for subtle emphasis */
+}
+
+/* Dark mode */
+[data-theme="dark"] {
+  --color-primary: #2BA3EC; /* bright pop in dark mode */
+  --color-primary-light: #AAF1FF;
+  --color-secondary: #0F214D;
+  --color-secondary-light: #1B2D5C;
+  --color-text-dark: #F1F5F9;
+  --color-text-light: #FFFFFF;
+  --color-accent: #EFEDCE;
+  --color-accent-light: #0B5FB0;
+}

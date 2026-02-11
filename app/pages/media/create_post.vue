@@ -1,0 +1,883 @@
+<template>
+  <div class="flex w-full h-screen">
+    <!-- Create Post Section -->
+    <div
+      :style="{ width: leftWidth + 'px' }"
+      class="p-4 bg-gray-50 overflow-auto"
+    >
+      <CreatePostPopUp
+        v-if="isPopupVisible"
+        @close="isPopupVisible = false"
+        @addImage="attatchimage()"
+        @addVideo="attatchVideo()"
+      />
+      <form action="" class="w-full">
+        <div class="flex flex-col gap-4 mb-4">
+          <!-- <textarea
+            v-model="postMessage"
+            rows="6"
+            class="block p-2.5 w-full text-sm text-gray-900 bg-gray-50 rounded-lg border border-gray-300 focus:ring-blue-500 focus:border-blue-500"
+            placeholder="Write your thoughts here..."
+          ></textarea> -->
+        </div>
+        <!-- Image Preview -->
+       
+        <!-- Add to your post -->
+        <!-- <div
+          class="mb-4 flex items-center justify-between px-4 border-2 border-solid rounded-md"
+        >
+          
+          <button
+            @click="isPopupVisible = true"
+            class="flex-1 h-10 text-start pl-4"
+            type="button"
+            id="popup"
+          >
+           
+            Select file...
+          </button>
+
+          
+          <div class="flex gap-2 ml-4">
+            <button
+              @click="attatchimage()"
+              class="px-3 flex items-center gap-1 py-1 rounded-md hover:bg-slate-200"
+              type="button"
+            >
+              <Icon name="majesticons:image" class="w-5 h-5 text-gray-500" />
+            </button>
+            <button
+              @click="attatchVideo()"
+              class="px-3 flex items-center gap-1 py-1 rounded-md hover:bg-slate-200"
+              type="button"
+            >
+              <Icon
+                name="majesticons:video-plus"
+                class="w-5 h-5 text-gray-500"
+              />
+            </button>
+          </div>
+        </div> -->
+
+        <MediaFacebookCheckbox v-model:selected-pages="selectedPages" />
+        <MediaSocialCheckbox
+          icon="uil:instagram"
+          title="Instagram"
+          :disabled="true"
+        />
+        <MediaSocialCheckbox
+          icon="uil:youtube"
+          title="Tiktok"
+          :disabled="true"
+        />
+        <MediaTelegramCheckbox
+          ref="telegramCheckboxRef"
+          v-model:selected-chats="selectedTelegramChats"
+        />
+      </form>
+      <div class="flex justify-center mt-10">
+        <!-- Right: Post button -->
+        <button
+          type="button"
+          class="bg-blue-500 px-[50px] h-[40px] text-white rounded-md disabled:bg-gray-400 disabled:cursor-not-allowed"
+          @click="postToAll"
+          :disabled="isPosting"
+        >
+          <span v-if="isPosting"> Posting... </span>
+          <span v-else-if="totalSelectedPlatforms === 0"> Post </span>
+          <span v-else-if="totalSelectedPlatforms === 1">
+            Post to 1 {{ getSinglePlatformName() }}
+          </span>
+          <span v-else> Post to {{ totalSelectedPlatforms }} platforms </span>
+        </button>
+      </div>
+      <!-- <MediaTelegramCheckbox/> -->
+
+      <!-- Success message with Facebook link -->
+      <div
+        v-if="lastPostResult"
+        class="mt-4 p-4 bg-green-100 border border-green-400 rounded-lg"
+      >
+        <div class="text-green-800">
+          <p class="font-semibold mb-2">
+            Successfully posted to {{ lastPostResult.totalPosts || 1 }}
+            {{ lastPostResult.totalPosts === 1 ? "page" : "pages" }}!
+          </p>
+
+          <!-- Show links for all posted pages -->
+          <div
+            v-if="
+              lastPostResult.allResults && lastPostResult.allResults.length > 0
+            "
+            class="space-y-1"
+          >
+            <div
+              v-for="(result, index) in lastPostResult.allResults"
+              :key="index"
+              class="flex items-center gap-2"
+            >
+              <span class="text-sm font-medium"
+                >{{ result.pageName || `Page ${index + 1}` }}:</span
+              >
+              <a
+                :href="`https://www.facebook.com/${result.id}`"
+                target="_blank"
+                class="text-blue-600 hover:underline text-sm"
+              >
+                View Post
+              </a>
+            </div>
+          </div>
+
+          <!-- Fallback for single post -->
+          <a
+            v-else
+            :href="`https://www.facebook.com/${lastPostResult.id}`"
+            target="_blank"
+            class="text-blue-600 hover:underline"
+          >
+            View Post
+          </a>
+        </div>
+      </div>
+
+      <PopupMessage
+        :visible="popupVisible"
+        :title="popupTitle"
+        :message="popupMessage"
+        @close="popupVisible = false"
+      />
+    </div>
+
+    <!-- Splitter bar -->
+    <div
+      class="w-1 cursor-col-resize bg-gray-300 hover:bg-gray-400"
+      @mousedown="startResize"
+    ></div>
+
+    <!-- Posts Section -->
+    <div class="flex-1 overflow-auto p-4 bg-white mb-4">
+      <!-- Preview Header -->
+      <div class="mb-4 text-center">
+        <h3 class="text-lg font-semibold text-gray-800">
+          Post Preview
+          <!-- <span v-if="selectedPages.length > 0" class="text-blue-600">
+            ({{ selectedPages.length }}
+            {{ selectedPages.length === 1 ? "page" : "pages" }})
+          </span> -->
+        </h3>
+      </div>
+
+      <!-- No pages selected message -->
+      <div v-if="selectedPages.length === 0 && selectedTelegramChats.length === 0" class="text-center py-8">
+        <Icon
+          name="line-md:account-alert"
+          class="w-16 h-16 text-gray-400 mx-auto mb-4"
+        />
+        <p class="text-gray-500 text-lg">No Social Media Selected Yet</p>
+      </div>
+
+      <!-- Single unified preview for all selected pages -->
+      <div v-else class="space-y-6 relative">
+        <!-- Facebook Preview -->
+        <AppSocialPreview
+          v-if="selectedPages.length > 0"
+          border-color="border-blue-500"
+          badge-color="bg-blue-500"
+          :post-message="postMessage"
+          :previews-images="previews_images"
+          :file-types="fileTypes"
+          :show-textarea="true"
+          :show-footer="true"
+          @update:post-message="postMessage = $event"
+          @attach-image="attatchimage"
+          @attach-video="attatchVideo"
+          @remove-media="removeMedia"
+          @clear-all-media="clearAllMedia"
+          @open-modal="openModal"
+        >
+          <!-- Badge slot -->
+          <template #badge>
+            <div
+              v-if="selectedPages.length > 1"
+              class="absolute top-2 right-2 bg-blue-500 text-white text-xs px-2 py-1 rounded-full"
+            >
+              {{ selectedPages.length }} pages selected
+            </div>
+          </template>
+
+          <!-- Header slot -->
+          <template #header>
+            <div class="flex items-center space-x-2 mb-4 pb-3 border-b border-gray-200">
+              <!-- Show first page's picture when only one page is selected -->
+              <img
+                v-if="selectedPages.length === 1"
+                :src="`https://graph.facebook.com/${selectedPages[0]}/picture?type=small`"
+                :alt="getPageName(selectedPages[0])"
+                class="w-10 h-10 rounded-full object-cover"
+                @error="handleImageError"
+              />
+              <div class="flex-1">
+                <p class="font-semibold text-gray-900">
+                  <span v-if="isLoading" class="text-gray-400 animate-pulse">Loading...</span>
+                  <span v-else-if="selectedPages.length === 1">{{ getPageName(selectedPages[0]) }}</span>
+                  <span v-else>{{ selectedPages.length }} Facebook Pages</span>
+                </p>
+                <div class="text-xs text-gray-500 mt-1">
+                  <span v-if="selectedPages.length === 1">Facebook Page</span>
+                  <div v-else class="flex flex-wrap gap-2 mt-1">
+                    <div
+                      v-for="pageId in selectedPages"
+                      :key="pageId"
+                      class="flex items-center gap-1.5 bg-gray-100 rounded-full px-2 py-1"
+                    >
+                      <img
+                        :src="`https://graph.facebook.com/${pageId}/picture?type=small`"
+                        :alt="getPageName(pageId)"
+                        class="w-5 h-5 rounded-full object-cover"
+                        @error="handleImageError"
+                      />
+                      <span class="text-xs">{{ getPageName(pageId) }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </AppSocialPreview>
+
+        <!-- Telegram Preview -->
+        <AppSocialPreview
+          v-if="selectedTelegramChats.length > 0"
+          border-color="border-blue-400"
+          badge-color="bg-blue-400"
+          :post-message="postMessage"
+          :previews-images="previews_images"
+          :file-types="fileTypes"
+          :show-textarea="true"
+          :show-footer="true"
+          @update:post-message="postMessage = $event"
+          @attach-image="attatchimage"
+          @attach-video="attatchVideo"
+          @remove-media="removeMedia"
+          @clear-all-media="clearAllMedia"
+          @open-modal="openModal"
+        >
+          <!-- Badge slot -->
+          <template #badge>
+            <div
+              v-if="selectedTelegramChats.length > 1"
+              class="absolute top-2 right-2 bg-blue-400 text-white text-xs px-2 py-1 rounded-full"
+            >
+              {{ selectedTelegramChats.length }} chats selected
+            </div>
+          </template>
+
+          <!-- Header slot -->
+          <template #header>
+            <div class="flex items-center space-x-2 mb-4 pb-3 border-b border-gray-200">
+              <div class="w-10 h-10 rounded-full bg-blue-400 flex items-center justify-center">
+                <Icon name="uil:telegram" class="w-6 h-6 text-white" />
+              </div>
+              <div class="flex-1">
+                <p class="font-semibold text-gray-900">
+                  <span v-if="selectedTelegramChats.length === 1">
+                    {{ selectedTelegramChats[0].title || 'Telegram Chat' }}
+                  </span>
+                  <span v-else>{{ selectedTelegramChats.length }} Telegram Chats</span>
+                </p>
+                <div class="text-xs text-gray-500 mt-1">
+                  <span v-if="selectedTelegramChats.length === 1">Telegram</span>
+                  <div v-else class="flex flex-wrap gap-2 mt-1">
+                    <div
+                      v-for="chat in selectedTelegramChats"
+                      :key="chat.chatId"
+                      class="flex items-center gap-1.5 bg-blue-50 rounded-full px-2 py-1"
+                    >
+                      <Icon 
+                        :name="chat.type === 'channel' ? 'mdi:bullhorn' : chat.type === 'group' || chat.type === 'supergroup' ? 'mdi:account-group' : 'mdi:account'" 
+                        class="w-4 h-4"
+                        :class="{
+                          'text-purple-500': chat.type === 'channel',
+                          'text-blue-500': chat.type === 'group' || chat.type === 'supergroup',
+                          'text-green-500': chat.type === 'private'
+                        }"
+                      />
+                      <span class="text-xs">{{ chat.title }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- Footer slots -->
+          <template #footer-left>
+            <div class="text-xs text-gray-500 flex items-center gap-1">
+              <Icon name="uil:telegram" class="w-4 h-4 text-blue-400" />
+              <span>Add to your post</span>
+            </div>
+          </template>
+
+          <template #footer-right>
+            <div class="text-xs text-gray-400">
+              <div class="flex items-center gap-2">
+                <!-- Image Icon with Tooltip -->
+                <div class="relative group flex items-center justify-center">
+                  <span
+                    class="absolute -top-6 opacity-0 group-hover:opacity-100 transition text-xs bg-gray-700 text-white px-2 py-1 rounded"
+                  >
+                    Image
+                  </span>
+                  <Icon
+                    @click="attatchimage()"
+                    name="material-symbols-light:photo-library-rounded"
+                    class="text-green-500 w-8 h-8 hover:bg-green-200 cursor-pointer p-1 rounded"
+                  />
+                </div>
+
+                <!-- Video Icon with Tooltip -->
+                <div class="relative group flex items-center justify-center">
+                  <span
+                    class="absolute -top-6 opacity-0 group-hover:opacity-100 transition text-xs bg-gray-700 text-white px-2 py-1 rounded"
+                  >
+                    Video
+                  </span>
+                  <Icon
+                    @click="attatchVideo()"
+                    name="material-symbols-light:videocam"
+                    class="text-blue-500 w-8 h-8 hover:bg-blue-200 cursor-pointer p-1 rounded"
+                  />
+                </div>
+
+                <!-- Emoji Icon -->
+                <Icon
+                  name="ic:outline-emoji-emotions"
+                  class="text-orange-500 w-8 h-8"
+                />
+              </div>
+            </div>
+          </template>
+        </AppSocialPreview>
+
+        <!-- <div
+          class="mb-4 flex items-center justify-between px-4 border-2 border-solid rounded-md"
+        >
+          
+          <button
+            @click="isPopupVisible = true"
+            class="flex-1 h-10 text-start pl-4"
+            type="button"
+            id="popup"
+          >
+           
+            Select file...
+          </button>
+
+         
+          <div class="flex gap-2 ml-4">
+            <button
+              @click="attatchimage()"
+              class="px-3 flex items-center gap-1 py-1 rounded-md hover:bg-slate-200"
+              type="button"
+            >
+              <Icon name="majesticons:image" class="w-5 h-5 text-gray-500" />
+            </button>
+            <button
+              @click="attatchVideo()"
+              class="px-3 flex items-center gap-1 py-1 rounded-md hover:bg-slate-200"
+              type="button"
+            >
+              <Icon
+                name="majesticons:video-plus"
+                class="w-5 h-5 text-gray-500"
+              />
+            </button>
+          </div>
+        </div> -->
+      </div>
+    </div>
+
+    <!-- Modal for All Images -->
+    <div
+      v-if="showModal"
+      class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50"
+      @click.self="closeModal"
+    >
+      <!-- Close button -->
+      <button
+        class="absolute top-6 right-6 text-white text-2xl"
+        @click="closeModal"
+      >
+        ✕
+      </button>
+
+      <!-- Previous button -->
+      <button
+        class="absolute left-6 text-white text-3xl bg-black bg-opacity-40 p-2 rounded-full"
+        @click.stop="prevImage"
+      >
+        ‹
+      </button>
+
+      <!-- Image/Video -->
+      <div class="max-h-[90%] max-w-[90%] rounded-lg shadow-lg">
+        <!-- Image modal -->
+        <img
+          v-if="fileTypes[currentIndex] === 'image'"
+          :src="previews_images[currentIndex]"
+          alt="modal image"
+          class="max-h-[90%] max-w-[90%] rounded-lg shadow-lg"
+        />
+        <!-- Video modal -->
+        <video
+          v-else-if="fileTypes[currentIndex] === 'video'"
+          :src="previews_images[currentIndex]"
+          class="max-h-[90%] max-w-[90%] rounded-lg shadow-lg"
+          controls
+          autoplay
+        >
+          Your browser does not support the video tag.
+        </video>
+      </div>
+
+      <!-- Next button -->
+      <button
+        class="absolute right-6 text-white text-3xl bg-black bg-opacity-40 p-2 rounded-full"
+        @click.stop="nextImage"
+      >
+        ›
+      </button>
+    </div>
+  </div>
+</template>
+
+<script setup>
+// import image from "@/assets/images/image.png";
+import CreatePostPopUp from "@/components/create_post/Pop-up.vue";
+import {
+  ref,
+  watch,
+  computed,
+  onMounted,
+  onBeforeUnmount,
+  nextTick,
+} from "vue";
+import FacebookAuthService from "~/service/FacebookAuthService";
+import FacebookPostingService from "~/service/FacebookPostingService";
+import PopupMessage from "@/components/create_post/PopupMessage.vue";
+
+const images = ref([]);
+const previews_images = ref([]);
+const selectedFiles = ref([]); // Store actual file objects
+const fileTypes = ref([]); // Store file types ('image' or 'video')
+const postMessage = ref(""); // Store the post message
+const showModal = ref(false);
+const currentIndex = ref(0);
+const isPosting = ref(false); // Loading state for posting
+const popupVisible = ref(false);
+const popupTitle = ref("");
+const popupMessage = ref("");
+const lastPostResult = ref(null); // Store the last successful post result
+const textareaRef = ref(null); // Reference for the textarea
+
+const mediaStore = useMediaStore();
+
+watch(postMessage, (newMessage, oldMessage) => {
+  mediaStore.activeText = newMessage;
+});
+
+// Auto-resize textarea based on content
+function autoResize() {
+  if (textareaRef.value) {
+    // Reset height to auto to get the correct scrollHeight
+    textareaRef.value.style.height = "auto";
+    // Set height to scrollHeight (content height)
+    textareaRef.value.style.height = textareaRef.value.scrollHeight + "px";
+  }
+}
+
+// Initialize textarea height on mount
+onMounted(async () => {
+  await loadPages();
+  // Set initial height after a short delay to ensure DOM is ready
+  nextTick(() => {
+    if (textareaRef.value) {
+      autoResize();
+    }
+  });
+});
+
+function showPopup(message, title = "Notification") {
+  popupMessage.value = message;
+  popupTitle.value = title;
+  popupVisible.value = true;
+}
+
+const attatchimage = () => {
+  // Skip during SSR
+  if (typeof document === "undefined") return;
+
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.multiple = true;
+
+  input.onchange = (event) => {
+    const files = event.target.files;
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      // store to mediaStore to use in the TelegramCheckbox components
+      mediaStore.selectedPhotos.push(file);
+
+      selectedFiles.value.push(file); // Store actual file
+      images.value.push(file);
+      fileTypes.value.push("image"); // Track that this is an image
+      previews_images.value.push(URL.createObjectURL(file));
+    }
+  };
+
+  input.click();
+  isPopupVisible.value = false;
+};
+
+// Facebook pages management
+const { pages, selectedPages, isLoading, error, loadPages } =
+  useFacebookPages();
+
+// Telegram chats management
+const selectedTelegramChats = ref([]);
+const telegramCheckboxRef = ref(null);
+
+// Calculate total selected platforms
+const totalSelectedPlatforms = computed(() => {
+  let count = 0;
+  if (selectedPages.value.length > 0) count += selectedPages.value.length;
+  if (selectedTelegramChats.value.length > 0)
+    count += selectedTelegramChats.value.length;
+  return count;
+});
+
+// Get single platform name
+const getSinglePlatformName = () => {
+  if (selectedPages.value.length === 1) return "Facebook page";
+  if (selectedTelegramChats.value.length === 1) return "Telegram chat";
+  return "platform";
+};
+
+// Helper function to get page name by ID
+function getPageName(pageId) {
+  if (!pages.value || pages.value.length === 0) {
+    return `Loading...`;
+  }
+
+  const page = pages.value.find((p) => p.id === pageId);
+  return page?.name || `Page ${pageId}`;
+}
+
+const handleImageError = (event) => {
+  event.target.style.display = "none";
+};
+
+// Post to all selected platforms (Facebook + Telegram)
+async function postToAll() {
+  if (typeof window === "undefined") return;
+
+  try {
+    isPosting.value = true;
+    lastPostResult.value = null;
+
+    // Validate inputs
+    if (
+      selectedPages.value.length === 0 &&
+      selectedTelegramChats.value.length === 0
+    ) {
+      showPopup("Please select at least one platform to post to.");
+      return;
+    }
+
+    if (!postMessage.value.trim() && selectedFiles.value.length === 0) {
+      showPopup("Please add some content to your post (text or media).");
+      return;
+    }
+
+    let allResults = [];
+    let allErrors = [];
+
+    // Post to Facebook if pages are selected
+    if (selectedPages.value.length > 0) {
+      try {
+        const facebookResults = await postToSelectedPages();
+        if (facebookResults) {
+          allResults.push(...(facebookResults.successfulPosts || []));
+          allErrors.push(...(facebookResults.failedPosts || []));
+        }
+      } catch (err) {
+        console.error("Error posting to Facebook:", err);
+        allErrors.push({ platform: "Facebook", error: err.message });
+      }
+    }
+
+    // Post to Telegram if chats are selected
+    if (selectedTelegramChats.value.length > 0 && telegramCheckboxRef.value) {
+      try {
+        await telegramCheckboxRef.value.postToTelegram();
+        allResults.push({
+          platform: "Telegram",
+          count: selectedTelegramChats.value.length,
+        });
+      } catch (err) {
+        console.error("Error posting to Telegram:", err);
+        allErrors.push({ platform: "Telegram", error: err.message });
+      }
+    }
+
+    // Show results
+    if (allResults.length > 0 && allErrors.length === 0) {
+      const totalPosts = allResults.reduce((sum, r) => sum + (r.count || 1), 0);
+      showPopup(`Successfully posted to ${totalPosts} platforms!`, "Success");
+
+      // Clear form after successful posting
+      postMessage.value = "";
+      selectedFiles.value = [];
+      previews_images.value = [];
+      fileTypes.value = [];
+      selectedPages.value = [];
+      selectedTelegramChats.value = [];
+      
+      // Clear media store (important for Telegram)
+      mediaStore.clearAllMedia();
+      mediaStore.activeText = "";
+    } else if (allResults.length > 0 && allErrors.length > 0) {
+      showPopup(
+        `Posted to some platforms. ${allErrors.length} failed.`,
+        "Partial Success"
+      );
+    } else if (allErrors.length > 0) {
+      showPopup(`Failed to post to all platforms.`, "Error");
+    }
+  } catch (err) {
+    console.error("Error posting:", err);
+    showPopup(`Error posting: ${err.message}`);
+  } finally {
+    isPosting.value = false;
+  }
+}
+
+// Post to selected Facebook pages (returns results for unified handling)
+async function postToSelectedPages() {
+  if (typeof window === "undefined") return null;
+
+  try {
+    const user_token = FacebookAuthService.getToken();
+    if (!user_token) {
+      throw new Error("Please log in to Facebook first.");
+    }
+
+    const pagesData = await FacebookPostingService.getPages(user_token);
+
+    // Filter pages based on selected page IDs
+    const selectedPagesData = pagesData.filter((page) =>
+      selectedPages.value.includes(page.id)
+    );
+
+    console.log("Posting to pages:", selectedPagesData);
+
+    // Process each selected page
+    let successfulPosts = [];
+    let failedPosts = [];
+
+    for (const page of selectedPagesData) {
+      try {
+        let postResult;
+
+        if (selectedFiles.value.length === 0) {
+          // Text-only post
+          postResult = await FacebookPostingService.postToPages_Messages(
+            page.access_token,
+            page.id,
+            postMessage.value
+          );
+        } else if (selectedFiles.value.length === 1) {
+          // Single media post
+          const file = selectedFiles.value[0];
+
+          if (file.type.startsWith("image/")) {
+            postResult = await FacebookPostingService.postToPages_Images(
+              page.access_token,
+              page.id,
+              postMessage.value,
+              file
+            );
+          } else if (file.type.startsWith("video/")) {
+            postResult = await FacebookPostingService.postToPages_Videos(
+              page.access_token,
+              page.id,
+              postMessage.value,
+              file
+            );
+          }
+        } else {
+          // Multiple media (gallery) - post as single gallery post
+          postResult = await FacebookPostingService.posts_image_text_video(
+            page.access_token,
+            page.id,
+            postMessage.value,
+            selectedFiles.value,
+            "gallery"
+          );
+        }
+
+        if (postResult && postResult.id) {
+          successfulPosts.push({
+            ...postResult,
+            pageName: page.name,
+            pageId: page.id,
+          });
+          lastPostResult.value = {
+            ...postResult,
+            totalPosts: successfulPosts.length,
+            allResults: successfulPosts,
+          };
+        }
+        console.log(`Successfully posted to ${page.name}:`, postResult);
+      } catch (pageError) {
+        console.error(`Failed to post to ${page.name}:`, pageError);
+        failedPosts.push({
+          pageName: page.name,
+          error: pageError.message,
+        });
+      }
+    }
+
+    return { successfulPosts, failedPosts };
+  } catch (err) {
+    console.error("Error posting to Facebook pages:", err);
+    throw err;
+  }
+}
+
+function attatchVideo() {
+  // Skip during SSR
+  if (typeof document === "undefined") return;
+
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "video/*";
+  input.multiple = true;
+
+  input.onchange = (event) => {
+    const files = event.target.files;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      selectedFiles.value.push(file); // Store actual file
+      images.value.push(file);
+      fileTypes.value.push("video"); // Track that this is a video
+      previews_images.value.push(URL.createObjectURL(file));
+      mediaStore.selectedVideos.push(file);
+    }
+  };
+
+  input.click();
+  isPopupVisible.value = false;
+}
+
+// Remove media item
+function removeMedia(index) {
+  if (index >= 0 && index < previews_images.value.length) {
+    // Revoke the object URL to free memory
+    URL.revokeObjectURL(previews_images.value[index]);
+
+    const file = selectedFiles.value[index];
+    mediaStore.removeMedia(index, file); // remove telegram media
+
+    // Remove from all arrays
+    previews_images.value.splice(index, 1);
+    selectedFiles.value.splice(index, 1);
+    fileTypes.value.splice(index, 1);
+  }
+}
+
+// Clear all media
+function clearAllMedia() {
+  // Revoke all object URLs to free memory
+  previews_images.value.forEach((url) => URL.revokeObjectURL(url));
+
+  // Clear all arrays
+  previews_images.value = [];
+  selectedFiles.value = [];
+  fileTypes.value = [];
+  mediaStore.clearAllMedia();
+
+  // Clear success message
+  lastPostResult.value = null;
+}
+function openModal(index) {
+  currentIndex.value = index;
+  showModal.value = true;
+}
+function closeModal() {
+  showModal.value = false;
+}
+function prevImage() {
+  currentIndex.value =
+    (currentIndex.value - 1 + previews_images.value.length) %
+    previews_images.value.length;
+}
+
+function nextImage() {
+  currentIndex.value = (currentIndex.value + 1) % previews_images.value.length;
+}
+function handleKey(e) {
+  if (e.key === "ArrowLeft") {
+    prevImage();
+  } else if (e.key === "ArrowRight") {
+    nextImage();
+  }
+}
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("keydown", handleKey);
+  }
+});
+// --- Splitter logic ---
+const leftWidth = ref(400); // default width of left section
+let isResizing = false;
+
+// Popup visibility
+const isPopupVisible = ref(false);
+
+// Watch for popup open to set leftWidth to 60% of window width
+watch(isPopupVisible, (visible) => {
+  if (visible && typeof window !== "undefined") {
+    leftWidth.value = Math.floor(window.innerWidth * 0.6);
+  }
+});
+
+function startResize() {
+  if (typeof document === "undefined") return;
+
+  isResizing = true;
+  document.addEventListener("mousemove", resize);
+  document.addEventListener("mouseup", stopResize);
+}
+
+function resize(e) {
+  if (isResizing && typeof window !== "undefined") {
+    // enforce min and max widths
+    if (e.clientX > 200 && e.clientX < window.innerWidth - 200) {
+      leftWidth.value = e.clientX;
+    }
+  }
+}
+
+function stopResize() {
+  if (typeof document === "undefined") return;
+
+  isResizing = false;
+  document.removeEventListener("mousemove", resize);
+  document.removeEventListener("mouseup", stopResize);
+}
+</script>
